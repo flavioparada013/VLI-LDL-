@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VLI LDL - Aplicação</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f4f9; padding: 20px; }
+        .container { max-width: 600px; margin: auto; background: white; padding: 25px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        h1 { color: #004a99; text-align: center; }
+        .form-group { margin-bottom: 15px; }
+        input { width: 100%; padding: 10px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 5px; margin-bottom: 5px; }
+        button { width: 100%; padding: 12px; background: #004a99; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 10px; }
+        .error-text { color: #dc3545; font-weight: bold; padding: 10px; border: 1px solid #dc3545; border-radius: 5px; background: #f8d7da; margin-bottom: 10px; }
+        .card-ldl { border: 1px solid #28a745; margin-bottom: 10px; padding: 10px; border-radius: 5px; background: #e9f7ef; }
+        
+        .hidden { display: none !important; }
+        #btnVerificar, #btnHistorico { display: none; }
+        #secaoPreenchimento, #secaoAutorizacao, #secaoHistorico, #secaoAtivas { display: none; margin-top: 20px; padding: 15px; border: 2px solid #004a99; border-radius: 10px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>VLI LDL</h1>
+        
+        <div id="secaoAtivas">
+            <h3>LDLs Abertas</h3>
+            <div id="listaAtivas"></div>
+        </div>
+        
+        <div id="areaConsulta">
+            <div class="form-group">
+                <input type="text" id="buscaInput" placeholder="Matrícula ou CPF">
+                <button onclick="realizarBusca()">Consultar</button>
+            </div>
+            
+            <div class="form-group" style="border-top: 1px solid #eee; padding-top: 15px;">
+                <input type="date" id="dataBusca">
+                <button onclick="buscarLDLPorData()" style="background-color: #28a745;">Buscar LDL</button>
+            </div>
+
+            <div id="resultado"></div>
+            <button id="btnVerificar" onclick="abrirLDL()">Verificar abertura de LDL</button>
+            <button id="btnHistorico" onclick="mostrarHistorico()" style="background-color: #6c757d;">Histórico de LDL</button>
+            <button id="btnVoltar" onclick="voltarParaCadastro()" style="background-color: #666; display: none;">Voltar ao Cadastro</button>
+        </div>
+        
+        <div id="mensagem"></div>
+        
+        <div id="secaoAutorizacao">
+            <h3>Autorização Especial</h3>
+            <input type="text" id="respAutorizacao" placeholder="Responsável pela autorização">
+            <input type="password" id="senhaAutorizacao" placeholder="Senha de autorização (2030)">
+            <input type="date" id="dataAutorizacao" readonly>
+            <button onclick="autorizarAbertura()" style="background-color: #dc3545;">Salvar Autorização</button>
+        </div>
+
+        <div id="secaoPreenchimento">
+            <h3>Preenchimento da LDL</h3>
+            <div id="mensagemPreenchimento"></div>
+            <input type="text" id="inputNumLDL" placeholder="Nº LDL">
+            <input type="text" id="inputLocal" placeholder="Local">
+            <input type="text" id="inputAtividade" placeholder="Atividade">
+            <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 5px;">
+                <input type="time" id="inputHorarioDe" placeholder="Das" style="margin-bottom:0;">
+                <span style="font-weight: bold; color: #555;">Até</span>
+                <input type="time" id="inputHorarioAte" placeholder="Até" style="margin-bottom:0;">
+            </div>
+            <input type="date" id="dataAtualLDL" readonly>
+            <button onclick="salvarLDL()" style="background-color: #28a745;">Salvar</button>
+        </div>
+
+        <div id="secaoHistorico">
+            <h3>Histórico de LDL</h3>
+            <div id="listaHistorico"></div>
+        </div>
+
+        <hr id="linhaDivisoria">
+
+        <div id="areaCadastro">
+            <h2>Cadastro</h2>
+            <div id="mensagemCadastro"></div>
+            <input type="text" id="novoNome" placeholder="Nome Completo">
+            <input type="text" id="novoCargo" placeholder="Cargo/Função">
+            <input type="text" id="novaMatricula" placeholder="Matrícula (6 ou 8 dígitos)">
+            <input type="text" id="novoCpf" placeholder="CPF">
+            <input type="date" id="novaDataCadastro" readonly>
+            <button onclick="cadastrar()" style="background-color: #28a745;">Cadastrar</button>
+        </div>
+    </div>
+
+    <script>
+        let bancoDeDados = JSON.parse(localStorage.getItem('bancoVLI')) || [];
+        let ldlAtivas = JSON.parse(localStorage.getItem('ativasVLI')) || [];
+        let pessoaEncontrada = null;
+
+        if(bancoDeDados.length === 0) {
+            bancoDeDados = [
+                { nome: "Rafael", cargo: "Maquinista", matricula: "30100101", cpf: "", ultimaLDL: "2026-01-05", historico: [] },
+                { nome: "Otávio", cargo: "Maquinista", matricula: "30100102", cpf: "", ultimaLDL: "2026-01-05", historico: [] },
+                { nome: "João", cargo: "Maquinista", matricula: "30100103", cpf: "", ultimaLDL: "2026-01-05", historico: [] },
+                { nome: "Bruna", cargo: "Maquinista", matricula: "30100104", cpf: "", ultimaLDL: "2026-01-05", historico: [] }
+            ];
+            localStorage.setItem('bancoVLI', JSON.stringify(bancoDeDados));
+        }
+
+        document.getElementById('novaDataCadastro').valueAsDate = new Date();
+        document.getElementById('dataAutorizacao').valueAsDate = new Date();
+        
+        renderizarAtivas();
+
+        function renderizarAtivas() {
+            const container = document.getElementById('listaAtivas');
+            if(ldlAtivas.length > 0) {
+                document.getElementById('secaoAtivas').style.display = "block";
+                container.innerHTML = ldlAtivas.map((l, index) => `
+                    <div class="card-ldl">
+                        <strong>${l.nome}</strong> - Nº ${l.num}<br>Local: ${l.local}<br>Atividade: ${l.atividade}<br>Horário: ${l.horarioDe || ''} às ${l.horarioAte || ''}
+                        <button onclick="encerrarLDL(${index})" style="background-color: #dc3545; padding: 5px;">Encerrar LDL</button>
+                    </div>
+                `).join('');
+            } else {
+                document.getElementById('secaoAtivas').style.display = "none";
+            }
+        }
+
+        function encerrarLDL(index) {
+            ldlAtivas.splice(index, 1);
+            localStorage.setItem('ativasVLI', JSON.stringify(ldlAtivas));
+            renderizarAtivas();
+        }
+
+        function salvarLDL() {
+            const numVal = document.getElementById('inputNumLDL').value.trim();
+            const dataVal = document.getElementById('dataAtualLDL').value;
+            const msgErro = document.getElementById('mensagemPreenchimento');
+
+            let numeroDuplicado = false;
+            
+            if (ldlAtivas.some(l => l.num === numVal && l.data === dataVal)) {
+                numeroDuplicado = true;
+            }
+
+            if (!numeroDuplicado) {
+                bancoDeDados.forEach(p => {
+                    if (p.historico) {
+                        if (p.historico.some(h => h.num === numVal && h.data === dataVal)) {
+                            numeroDuplicado = true;
+                        }
+                    }
+                });
+            }
+
+            if (numeroDuplicado) {
+                msgErro.innerHTML = `<div class="error-text">Erro: Já existe uma LDL de número ${numVal} cadastrada nesta mesma data!</div>`;
+                return;
+            }
+
+            msgErro.innerHTML = "";
+
+            const novaLDL = { 
+                nome: pessoaEncontrada.nome,
+                cargo: pessoaEncontrada.cargo,
+                matricula: pessoaEncontrada.matricula,
+                cpf: pessoaEncontrada.cpf,
+                num: numVal, 
+                local: document.getElementById('inputLocal').value,
+                atividade: document.getElementById('inputAtividade').value,
+                horarioDe: document.getElementById('inputHorarioDe').value,
+                horarioAte: document.getElementById('inputHorarioAte').value,
+                data: dataVal 
+            };
+            
+            if(!pessoaEncontrada.historico) pessoaEncontrada.historico = [];
+            pessoaEncontrada.historico.push({ tipo: "Preenchimento", ...novaLDL });
+            pessoaEncontrada.ultimaLDL = novaLDL.data;
+            
+            ldlAtivas.push(novaLDL);
+            localStorage.setItem('bancoVLI', JSON.stringify(bancoDeDados));
+            localStorage.setItem('ativasVLI', JSON.stringify(ldlAtivas));
+            
+            alert("LDL Salva!");
+            location.reload();
+        }
+
+        function buscarLDLPorData() {
+            const dataEscolhida = document.getElementById('dataBusca').value;
+            if(!dataEscolhida) { alert("Selecione uma data"); return; }
+            
+            let resultadosEncontrados = [];
+            bancoDeDados.forEach(pessoa => {
+                const ldlData = (pessoa.historico || []).filter(h => h.data === dataEscolhida);
+                if(ldlData.length > 0) {
+                    ldlData.forEach(l => {
+                        resultadosEncontrados.push({
+                            nome: pessoa.nome,
+                            cargo: pessoa.cargo,
+                            matricula: pessoa.matricula,
+                            cpf: pessoa.cpf,
+                            ...l
+                        });
+                    });
+                }
+            });
+
+            const telaResultado = document.getElementById('resultado');
+            if(resultadosEncontrados.length > 0) {
+                telaResultado.innerHTML = "<h3>LDL encontradas em " + dataEscolhida + ":</h3>" + 
+                resultadosEncontrados.map(item => `
+                    <div style="border: 1px solid #004a99; margin-bottom: 10px; padding: 10px; border-radius: 5px; background: #fff;">
+                        <strong>Nome:</strong> ${item.nome || '-'}<br>
+                        <strong>Cargo/Função:</strong> ${item.cargo || '-'}<br>
+                        ${item.matricula ? `<strong>Matrícula:</strong> ${item.matricula}<br>` : ''}
+                        ${item.cpf ? `<strong>CPF:</strong> ${item.cpf}<br>` : ''}
+                        <strong>Tipo:</strong> ${item.tipo || 'Preenchimento'}<br>
+                        ${item.num ? `<strong>Número da LDL:</strong> ${item.num}<br>` : ''}
+                        ${item.local ? `<strong>Local:</strong> ${item.local}<br>` : ''}
+                        ${item.atividade ? `<strong>Atividade:</strong> ${item.atividade}<br>` : ''}
+                        ${item.horarioDe ? `<strong>Horário:</strong> ${item.horarioDe} às ${item.horarioAte || ''}<br>` : ''}
+                        <strong>Data:</strong> ${item.data || '-'}<br>
+                        ${item.resp ? `<strong>Responsável Autorização:</strong> ${item.resp}<br>` : ''}
+                    </div>
+                `).join('');
+            } else {
+                telaResultado.innerHTML = "Nenhuma LDL encontrada nesta data.";
+            }
+        }
+
+        function realizarBusca() {
+            document.getElementById('areaCadastro').classList.add('hidden');
+            document.getElementById('linhaDivisoria').classList.add('hidden');
+            document.getElementById('btnVoltar').style.display = "block";
+            buscarPessoa();
+        }
+
+        function voltarParaCadastro() {
+            document.getElementById('areaCadastro').classList.remove('hidden');
+            document.getElementById('linhaDivisoria').classList.remove('hidden');
+            document.getElementById('btnVoltar').style.display = "none";
+            document.getElementById('resultado').innerHTML = "";
+            document.getElementById('btnVerificar').style.display = "none";
+            document.getElementById('btnHistorico').style.display = "none";
+            document.getElementById('secaoHistorico').style.display = "none";
+            document.getElementById('mensagem').innerHTML = "";
+            document.getElementById('secaoAutorizacao').style.display = "none";
+        }
+
+        function buscarPessoa() {
+            const termo = document.getElementById('buscaInput').value;
+            pessoaEncontrada = bancoDeDados.find(p => p.matricula === termo || p.cpf === termo);
+            if(pessoaEncontrada) {
+                let html = `<strong>Nome:</strong> ${pessoaEncontrada.nome}<br><strong>Cargo:</strong> ${pessoaEncontrada.cargo}<br><strong>Última LDL:</strong> ${pessoaEncontrada.ultimaLDL}`;
+                if(pessoaEncontrada.ultimaAutorizacao) {
+                    html += `<br><strong>Última Autorização por:</strong> ${pessoaEncontrada.ultimaAutorizacao.resp} em ${pessoaEncontrada.ultimaAutorizacao.data}`;
+                }
+                document.getElementById('resultado').innerHTML = html;
+                document.getElementById('btnVerificar').style.display = "block";
+                document.getElementById('btnHistorico').style.display = "block";
+                document.getElementById('mensagem').innerHTML = "";
+            } else {
+                document.getElementById('resultado').innerHTML = "Pessoa não encontrada.";
+                document.getElementById('btnVerificar').style.display = "none";
+                document.getElementById('btnHistorico').style.display = "none";
+                document.getElementById('mensagem').innerHTML = "";
+            }
+        }
+
+        function abrirLDL() {
+            const diff = (new Date() - new Date(pessoaEncontrada.ultimaLDL)) / (1000*60*60*24);
+            if(diff > 90) {
+                document.getElementById('mensagem').innerHTML = `
+                    <div class="error-text">Inativo há mais de 90 dias.</div>
+                    <button onclick="document.getElementById('secaoAutorizacao').style.display='block'" style="background-color: #dc3545;">Autorizar abertura de LDL</button>
+                `;
+            } else {
+                document.getElementById('secaoPreenchimento').style.display = "block";
+                document.getElementById('dataAtualLDL').valueAsDate = new Date();
+                document.getElementById('mensagem').innerHTML = "";
+            }
+        }
+
+        function autorizarAbertura() {
+            const senhaDigitada = document.getElementById('senhaAutorizacao').value;
+            if(senhaDigitada !== "2030") {
+                alert("Senha incorreta! A autorização requer a senha correta (2030).");
+                return;
+            }
+
+            const auth = { resp: document.getElementById('respAutorizacao').value, data: document.getElementById('dataAutorizacao').value };
+            pessoaEncontrada.ultimaAutorizacao = auth;
+            pessoaEncontrada.ultimaLDL = auth.data;
+            if(!pessoaEncontrada.historico) pessoaEncontrada.historico = [];
+            pessoaEncontrada.historico.push({ tipo: "Autorização", ...auth, data: auth.data });
+            localStorage.setItem('bancoVLI', JSON.stringify(bancoDeDados));
+            alert("Autorização salva com sucesso!");
+            location.reload();
+        }
+
+        function mostrarHistorico() {
+            const secao = document.getElementById('secaoHistorico');
+            secao.style.display = "block";
+            const lista = document.getElementById('listaHistorico');
+            lista.innerHTML = (pessoaEncontrada.historico || []).map(h => `
+                <div style="border: 1px solid #004a99; margin-bottom: 10px; padding: 10px; border-radius: 5px;">
+                    <strong>Data:</strong> ${h.data}<br>
+                    <strong>Tipo:</strong> ${h.tipo}<br>
+                    ${h.num ? `<strong>Nº LDL:</strong> ${h.num}<br>` : ''}
+                    ${h.local ? `<strong>Local:</strong> ${h.local}<br>` : ''}
+                    ${h.atividade ? `<strong>Atividade:</strong> ${h.atividade}<br>` : ''}
+                    ${h.horarioDe ? `<strong>Horário:</strong> ${h.horarioDe} às ${h.horarioAte || ''}<br>` : ''}
+                    ${h.resp ? `<strong>Responsável:</strong> ${h.resp}<br>` : ''}
+                </div>
+            `).join('');
+        }
+
+        function cadastrar() {
+            const nome = document.getElementById('novoNome').value.trim();
+            const cargo = document.getElementById('novoCargo').value.trim();
+            const matricula = document.getElementById('novaMatricula').value.trim();
+            const cpf = document.getElementById('novoCpf').value.trim();
+            const msgErro = document.getElementById('mensagemCadastro');
+
+            if (!nome || !cargo || (!matricula && !cpf)) {
+                msgErro.innerHTML = `<div class="error-text">Erro no cadastro: Preencha o Nome, a Função e ao menos um dos campos (Matrícula ou CPF).</div>`;
+                return;
+            }
+
+            msgErro.innerHTML = "";
+
+            bancoDeDados.push({ 
+                nome: nome, 
+                cargo: cargo, 
+                matricula: matricula, 
+                cpf: cpf, 
+                ultimaLDL: document.getElementById('novaDataCadastro').value,
+                historico: [] 
+            });
+            localStorage.setItem('bancoVLI', JSON.stringify(bancoDeDados));
+            alert("Cadastrado!");
+            location.reload();
+        }
+    </script>
+</body>
+</html>
